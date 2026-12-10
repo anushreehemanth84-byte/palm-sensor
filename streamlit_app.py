@@ -1,151 +1,136 @@
 import streamlit as st
-import pandas as pd
-import math
-from pathlib import Path
+import time
+from datetime import datetime
 
-# Set the title and favicon that appear in the Browser's tab bar.
 st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
+    page_title="PalmPay",
+    page_icon="🖐️",
+    layout="centered"
 )
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
+# Initialize demo data
+if "balance" not in st.session_state:
+    st.session_state.balance = 5000
 
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
+if "verified" not in st.session_state:
+    st.session_state.verified = False
 
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
-    """
+if "history" not in st.session_state:
+    st.session_state.history = []
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
+st.markdown("""
+<style>
+.stApp {
+    background-color: #f0f8f5;
+}
+h1 {
+    color: #087f5b;
+    text-align: center;
+}
+.scanner {
+    background: #d3f9e8;
+    border: 3px solid #087f5b;
+    border-radius: 20px;
+    padding: 25px;
+    text-align: center;
+}
+</style>
+""", unsafe_allow_html=True)
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
+# Heading
+st.title("🖐️ PALMPAY")
+st.subheader("Contactless Palm Payment System")
 
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
+st.write(
+    "Make secure and easy demo payments "
+    "using palm authentication."
+)
+
+st.divider()
+
+# User details
+st.header("1. User Information")
+
+name = st.text_input("Enter Customer Name", "Anu")
+
+st.divider()
+
+# Palm scanner
+st.header("2. Palm Scanner")
+
+st.markdown("""
+<div class="scanner">
+<h1>🖐️</h1>
+<h2>PALM SCANNER</h2>
+<p>Place your palm near the sensor</p>
+<p>Waiting for palm verification...</p>
+</div>
+""", unsafe_allow_html=True)
+
+if st.button("🔍 START PALM SCANNING",
+             use_container_width=True):
+
+    with st.spinner("Scanning demo palm..."):
+        time.sleep(2)
+
+    st.session_state.verified = True
+    st.success("✅ Palm verified successfully!")
+
+# Payment
+if st.session_state.verified:
+
+    st.success(f"Welcome {name}! Identity verified.")
+
+    st.header("3. Make Payment")
+
+    st.metric(
+        "Available Balance",
+        f"₹{st.session_state.balance}"
     )
 
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
+    amount = st.number_input(
+        "Enter Payment Amount (₹)",
+        min_value=1,
+        max_value=5000,
+        value=100
+    )
 
-    return gdp_df
+    if st.button("💳 CONFIRM PAYMENT",
+                 use_container_width=True):
 
-gdp_df = get_gdp_data()
+        if amount <= st.session_state.balance:
 
-# -----------------------------------------------------------------------------
-# Draw the actual page
+            st.session_state.balance -= amount
 
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
+            st.session_state.history.append({
+                "Customer": name,
+                "Amount": f"₹{amount}",
+                "Time": datetime.now().strftime(
+                    "%d-%m-%Y %H:%M:%S"
+                ),
+                "Status": "Successful"
+            })
 
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
+            st.success("🎉 PAYMENT SUCCESSFUL!")
+            st.balloons()
 
-# Add some spacing
-''
-''
-
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
         else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
+            st.error("Insufficient balance!")
 
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
-        )
+st.divider()
+
+# Transaction history
+st.header("4. Transaction History")
+
+if st.session_state.history:
+    st.dataframe(
+        st.session_state.history,
+        use_container_width=True
+    )
+else:
+    st.info("No transactions yet.")
+
+# Footer
+st.divider()
+st.caption("PalmPay | College Project Prototype")
+st.caption("Simulated palm authentication and payments only.")
